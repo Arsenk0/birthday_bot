@@ -2,7 +2,7 @@ import google.generativeai as genai  # type: ignore
 from config import GEMINI_API_KEY  # type: ignore
 
 genai.configure(api_key=GEMINI_API_KEY)
-model = genai.GenerativeModel("gemini-1.5-flash")
+model = genai.GenerativeModel("gemini-3.5-flash")
 
 BUDGET_LABELS = {
     "low": "до 500 грн",
