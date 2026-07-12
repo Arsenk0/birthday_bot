@@ -134,6 +134,13 @@ async def process_interests(message: Message, state: FSMContext) -> None:
 
 # ─── Переглянути всі записи ───────────────────────────────────────────────────
 
+class EditBirthday(StatesGroup):
+    waiting_name = State()
+    waiting_date = State()
+    waiting_relation = State()
+    waiting_interests = State()
+
+
 @router.callback_query(F.data == "list_birthdays")
 async def cb_list_birthdays(callback: CallbackQuery) -> None:
     records = await database.get_all(user_id=callback.from_user.id)
@@ -148,52 +155,58 @@ async def cb_list_birthdays(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    lines = ["📋 *Всі дні народження:*\n"]
-    for r in records:
-        month, day = map(int, r["birth_date"].split("-"))
-        interests_text = f" — {r['interests']}" if r["interests"] else ""
-        lines.append(f"• *{r['name']}* ({r['relation']}) — {day:02d}.{month:02d}{interests_text}")
-
-    await callback.message.edit_text(
-        "\n".join(lines), 
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Назад", callback_data="to_main_menu")]
-        ])
-    )
-    await callback.answer()
-
-
-# ─── Видалити запис ───────────────────────────────────────────────────────────
-
-@router.callback_query(F.data == "delete_birthday")
-async def cb_delete_birthday(callback: CallbackQuery, state: FSMContext) -> None:
-    records = await database.get_all(user_id=callback.from_user.id)
-
-    if not records:
-        await callback.message.edit_text(
-            "📋 Немає записів для видалення.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🔙 Назад", callback_data="to_main_menu")]
-            ])
-        )
-        await callback.answer()
-        return
-
     buttons = []
     for r in records:
         month, day = map(int, r["birth_date"].split("-"))
         buttons.append([
             InlineKeyboardButton(
-                text=f"❌ {r['name']} ({day:02d}.{month:02d})",
-                callback_data=f"del_{r['id']}",
+                text=f"👤 {r['name']} ({day:02d}.{month:02d})",
+                callback_data=f"bday_{r['id']}",
             )
         ])
-    buttons.append([InlineKeyboardButton(text="🔙 Назад", callback_data="to_main_menu")])
+    buttons.append([InlineKeyboardButton(text="🔙 Назад до меню", callback_data="to_main_menu")])
 
     await callback.message.edit_text(
-        "🗑 Обери запис для видалення:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+        "📋 *Твій список іменинників:*\nОбери когось для деталей:", 
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("bday_"))
+async def process_bday_detail(callback: CallbackQuery) -> None:
+    birthday_id = int(callback.data.removeprefix("bday_"))
+    record = await database.get_by_id(birthday_id)
+    if not record:
+        await callback.message.edit_text(
+            "❌ Запис не знайдено.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔙 До списку", callback_data="list_birthdays")]
+            ])
+        )
+        await callback.answer()
+        return
+
+    month, day = map(int, record["birth_date"].split("-"))
+    text = (
+        f"👤 *Ім'я:* {record['name']}\n"
+        f"📅 *Дата:* {day:02d}.{month:02d}\n"
+        f"👥 *Стосунки:* {record['relation']}\n"
+        f"🎯 *Інтереси:* {record['interests'] if record['interests'] else 'не вказано'}"
+    )
+
+    buttons = [
+        [InlineKeyboardButton(text="🎁 Підібрати подарунок (AI)", callback_data=f"giftpick_{birthday_id}")],
+        [InlineKeyboardButton(text="✏️ Редагувати", callback_data=f"edit_{birthday_id}"),
+         InlineKeyboardButton(text="❌ Видалити", callback_data=f"del_{birthday_id}")],
+        [InlineKeyboardButton(text="🔙 До списку", callback_data="list_birthdays")]
+    ]
+
+    await callback.message.edit_text(
+        text,
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
     )
     await callback.answer()
 
@@ -213,7 +226,95 @@ async def process_delete(callback: CallbackQuery) -> None:
         text, 
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Назад до меню", callback_data="to_main_menu")]
+            [InlineKeyboardButton(text="🔙 До списку", callback_data="list_birthdays")]
         ])
     )
     await callback.answer()
+
+
+# ─── Редагувати запис ─────────────────────────────────────────────────────────
+
+@router.callback_query(F.data.startswith("edit_"))
+async def cb_edit_birthday(callback: CallbackQuery) -> None:
+    birthday_id = int(callback.data.removeprefix("edit_"))
+    buttons = [
+        [InlineKeyboardButton(text="👤 Ім'я", callback_data=f"edfield_{birthday_id}_name"),
+         InlineKeyboardButton(text="📅 Дату", callback_data=f"edfield_{birthday_id}_date")],
+        [InlineKeyboardButton(text="👥 Стосунки", callback_data=f"edfield_{birthday_id}_relation"),
+         InlineKeyboardButton(text="🎯 Інтереси", callback_data=f"edfield_{birthday_id}_interests")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data=f"bday_{birthday_id}")]
+    ]
+    await callback.message.edit_text(
+        "Що саме ти хочеш змінити?",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("edfield_"))
+async def process_edit_field(callback: CallbackQuery, state: FSMContext) -> None:
+    _, b_id_str, field = callback.data.split("_")
+    birthday_id = int(b_id_str)
+    
+    await state.update_data(edit_id=birthday_id)
+    
+    if field == "name":
+        await callback.message.edit_text("Введи нове *ім'я*:", parse_mode="Markdown")
+        await state.set_state(EditBirthday.waiting_name)
+    elif field == "date":
+        await callback.message.edit_text("Введи нову *дату* (ДД.ММ):", parse_mode="Markdown")
+        await state.set_state(EditBirthday.waiting_date)
+    elif field == "relation":
+        await callback.message.edit_text("Обери нові *стосунки*:", reply_markup=relation_keyboard())
+        await state.set_state(EditBirthday.waiting_relation)
+    elif field == "interests":
+        await callback.message.edit_text("Введи нові *інтереси*:", parse_mode="Markdown")
+        await state.set_state(EditBirthday.waiting_interests)
+    
+    await callback.answer()
+
+
+@router.message(EditBirthday.waiting_name)
+async def edit_name_handler(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    await database.update_birthday(data["edit_id"], name=message.text.strip())
+    await state.clear()
+    await message.answer("✅ Ім'я оновлено!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 До запису", callback_data=f"bday_{data['edit_id']}")]]))
+
+
+@router.message(EditBirthday.waiting_date)
+async def edit_date_handler(message: Message, state: FSMContext) -> None:
+    text = message.text.strip()
+    try:
+        day, month = map(int, text.split("."))
+        if not (1 <= month <= 12 and 1 <= day <= 31):
+            raise ValueError()
+        birth_date = f"{month:02d}-{day:02d}"
+    except ValueError:
+        await message.answer("❌ Невірний формат. Введи дату як *ДД.ММ*, наприклад: `15.03`", parse_mode="Markdown")
+        return
+
+    data = await state.get_data()
+    await database.update_birthday(data["edit_id"], birth_date=birth_date)
+    await state.clear()
+    await message.answer("✅ Дату оновлено!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 До запису", callback_data=f"bday_{data['edit_id']}")]]))
+
+
+@router.callback_query(EditBirthday.waiting_relation, F.data.startswith("rel_"))
+async def edit_relation_handler(callback: CallbackQuery, state: FSMContext) -> None:
+    relation = callback.data.removeprefix("rel_")
+    data = await state.get_data()
+    await database.update_birthday(data["edit_id"], relation=relation)
+    await state.clear()
+    await callback.message.edit_text("✅ Стосунки оновлено!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 До запису", callback_data=f"bday_{data['edit_id']}")]]))
+    await callback.answer()
+
+
+@router.message(EditBirthday.waiting_interests)
+async def edit_interests_handler(message: Message, state: FSMContext) -> None:
+    text = message.text.strip()
+    interests = "" if text.lower() == "пропустити" else text
+    data = await state.get_data()
+    await database.update_birthday(data["edit_id"], interests=interests)
+    await state.clear()
+    await message.answer("✅ Інтереси оновлено!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 До запису", callback_data=f"bday_{data['edit_id']}")]]))

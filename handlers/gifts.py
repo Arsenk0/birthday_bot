@@ -129,3 +129,35 @@ async def process_giftpick(callback: CallbackQuery) -> None:
         parse_mode="Markdown",
     )
     await callback.answer()
+
+
+@router.callback_query(F.data == "ai_gifts_menu")
+async def cb_ai_gifts_menu(callback: CallbackQuery) -> None:
+    records = await database.get_all(user_id=callback.from_user.id)
+    if not records:
+        await callback.message.edit_text(
+            "📋 У тебе немає записів. Спочатку додай їх у головному меню.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔙 Назад", callback_data="to_main_menu")]
+            ])
+        )
+        await callback.answer()
+        return
+
+    buttons = []
+    for r in records:
+        month, day = map(int, r["birth_date"].split("-"))
+        buttons.append([
+            InlineKeyboardButton(
+                text=f"🎁 {r['name']} ({day:02d}.{month:02d})",
+                callback_data=f"giftpick_{r['id']}",
+            )
+        ])
+    buttons.append([InlineKeyboardButton(text="🔙 Назад", callback_data="to_main_menu")])
+
+    await callback.message.edit_text(
+        "🎁 Для кого підберемо подарунок?",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+    )
+    await callback.answer()
+

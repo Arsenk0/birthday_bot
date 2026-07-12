@@ -97,6 +97,20 @@ async def delete_birthday(birthday_id: int) -> bool:
     return cursor.rowcount > 0
 
 
+async def update_birthday(birthday_id: int, **kwargs) -> bool:
+    """Оновлює конкретні поля запису."""
+    if not kwargs:
+        return False
+    
+    db = await get_db()
+    set_clause = ", ".join(f"{k} = ?" for k in kwargs.keys())
+    values = tuple(kwargs.values()) + (birthday_id,)
+    
+    cursor = await db.execute(f"UPDATE birthdays SET {set_clause} WHERE id = ?", values)
+    await db.commit()
+    return cursor.rowcount > 0
+
+
 async def get_upcoming(days: int) -> List[Dict[str, Any]]:
     """
     Повертає записи, у яких день народження рівно через `days` днів від сьогодні.

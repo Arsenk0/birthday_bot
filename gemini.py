@@ -38,7 +38,11 @@ async def get_gift_ideas(name: str, relation: str, interests: str, budget_key: s
 і так далі для кожної ідеї. Наприкінці додай коротку пораду щодо вибору."""
 
     try:
-        response = await model.generate_content_async(prompt)
+        import asyncio
+        response = await asyncio.to_thread(model.generate_content, prompt)
         return response.text
     except Exception as e:
-        return f"❌ Не вдалося отримати ідеї: {e}"
+        error_msg = str(e)
+        if "API key not valid" in error_msg or "API_KEY_INVALID" in error_msg:
+            return "❌ Недійсний API ключ Gemini. Будь ласка, перевірте `.env` файл."
+        return f"❌ Виникла помилка при зверненні до AI.\nДеталі: `{error_msg}`"

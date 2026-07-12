@@ -7,9 +7,9 @@ router = Router()
 
 def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="➕ Додати день народження", callback_data="add_birthday")],
-        [InlineKeyboardButton(text="📋 Мої нагадування", callback_data="list_birthdays")],
-        [InlineKeyboardButton(text="❌ Видалити запис", callback_data="delete_birthday")],
+        [InlineKeyboardButton(text="➕ Додати запис", callback_data="add_birthday")],
+        [InlineKeyboardButton(text="📋 Мій список (Перегляд/Редагування)", callback_data="list_birthdays")],
+        [InlineKeyboardButton(text="🎁 Ідеї подарунків (AI)", callback_data="ai_gifts_menu")]
     ])
 
 
